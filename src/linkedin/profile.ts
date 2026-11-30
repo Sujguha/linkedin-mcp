@@ -23,6 +23,31 @@ const SECTION_MATCHERS: Record<
 };
 
 /**
+ * A profile's top card mixes real content with short UI chrome (a pronoun
+ * badge, a "verify your identity" banner, action buttons, "...see more"
+ * truncation) that our generic heading/text walk has no way to tell apart
+ * from the headline/location/about text positionally. Filter those known
+ * noise shapes out everywhere, rather than assuming fixed line positions.
+ */
+const NOISE_LINE_PATTERNS: RegExp[] = [
+  /^…+$/,
+  /^\.{3}$/,
+  /^more$/i,
+  /^see more$/i,
+  /^(he|she|they)\s*\/\s*(him|her|them)$/i,
+  /^verify\b/i,
+  /^(follow|connect|message|save|unfollow)$/i,
+];
+
+function isNoiseLine(line: string): boolean {
+  return NOISE_LINE_PATTERNS.some((pattern) => pattern.test(line.trim()));
+}
+
+function stripNoise(lines: string[] | undefined | null): string[] {
+  return (lines ?? []).filter((line) => !isNoiseLine(line));
+}
+
+/**
  * Builds a structured profile from the generic section extraction.
  * `lead` is expected to hold, in order, the name, then the headline, then
  * (optionally) the location — mirroring how a profile's top card reads
@@ -37,11 +62,11 @@ export function buildProfile(page: PageSections, url: string): ProfilePayload {
   let location: string | null;
 
   if (page.lead.length > 0) {
-    [name = null, headline = null, location = null] = page.lead;
+    [name = null, headline = null, location = null] = stripNoise(page.lead);
   } else if (page.order.length > 0) {
     const [firstHeading] = page.order;
     name = firstHeading;
-    [headline = null, location = null] = page.sections[firstHeading] ?? [];
+    [headline = null, location = null] = stripNoise(page.sections[firstHeading]);
   } else {
     name = null;
     headline = null;
@@ -63,8 +88,8 @@ export function buildProfile(page: PageSections, url: string): ProfilePayload {
     keyof typeof SECTION_MATCHERS,
     (heading: string) => boolean,
   ][]) {
-    const lines = findSection(page, matches);
-    if (lines && lines.length > 0) result[field] = lines;
+    const lines = stripNoise(findSection(page, matches));
+    if (lines.length > 0) result[field] = lines;
   }
 
   return result;

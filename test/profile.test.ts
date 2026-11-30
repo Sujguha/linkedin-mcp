@@ -61,6 +61,29 @@ describe("buildProfile", () => {
     expect(profile.about).toEqual(["Builds things."]);
   });
 
+  it("filters out UI chrome (pronoun badges, verify banners, truncation) mixed into the top card and sections", () => {
+    const profile = buildProfile(
+      page({
+        lead: [],
+        order: ["Jane Doe", "About"],
+        sections: {
+          "Jane Doe": [
+            "He/Him",
+            "Verify in 2 minutes",
+            "Senior Engineer at Acme",
+            "San Francisco, CA",
+          ],
+          About: ["Builds things.", "…", "more", "Top skills"],
+        },
+      }),
+      "https://www.linkedin.com/in/jane-doe/",
+    );
+
+    expect(profile.headline).toBe("Senior Engineer at Acme");
+    expect(profile.location).toBe("San Francisco, CA");
+    expect(profile.about).toEqual(["Builds things.", "Top skills"]);
+  });
+
   it("leaves a field null when its section exists but is empty", () => {
     const profile = buildProfile(
       page({ lead: [], order: ["Skills"], sections: { Skills: [] } }),
