@@ -1,5 +1,3 @@
-import type { PageSections } from "../dom/extract.js";
-
 export interface LinkResult {
   text: string;
   url: string;
@@ -35,13 +33,4 @@ export function isCompanyLink(url: string): boolean {
 
 export function isJobLink(url: string): boolean {
   return /\/jobs\/view\/\d+/.test(url);
-}
-
-export function feedPosts(page: PageSections, limit: number): string[] {
-  return page.lead.slice(0, limit * 4).reduce<string[]>((acc, line, i, arr) => {
-    // Feed pages rarely use headings either; treat every non-trivial lead
-    // line as a candidate post snippet and let the caller cap the count.
-    if (line.length > 40 && acc.length < limit) acc.push(line);
-    return acc;
-  }, []);
 }

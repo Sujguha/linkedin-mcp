@@ -1,8 +1,8 @@
 import type { Page } from "patchright";
 import { extractSections } from "../dom/extract.js";
-import { serializeMainContent, collectLinks } from "../browser/serialize.js";
+import { serializeMainContent, collectLinks, collectArticleTexts } from "../browser/serialize.js";
 import { buildProfile, type ProfilePayload } from "./profile.js";
-import { dedupeLinks, feedPosts, isCompanyLink, isJobLink, isProfileLink, type LinkResult } from "./results.js";
+import { dedupeLinks, isCompanyLink, isJobLink, isProfileLink, type LinkResult } from "./results.js";
 import {
   feedUrl,
   jobUrl,
@@ -58,6 +58,13 @@ export class LinkedInClient {
   async myProfile(): Promise<ProfilePayload> {
     const page = await this.session.page();
     await page.goto("https://www.linkedin.com/in/me/", { waitUntil: "domcontentloaded" });
+    // /in/me/ is a placeholder LinkedIn redirects client-side to the real
+    // profile URL; without waiting for that, we can read the DOM while it's
+    // still showing the (near-empty) placeholder rather than the profile.
+    await page
+      .waitForURL((url) => !url.pathname.startsWith("/in/me"), { timeout: 15000 })
+      .catch(() => {});
+    await page.waitForLoadState("domcontentloaded").catch(() => {});
     const dom = await serializeStable(page);
     const finalUrl = page.url();
     return buildProfile(extractSections(dom), finalUrl);
@@ -121,8 +128,13 @@ export class LinkedInClient {
 
   async feed(limit = 10): Promise<string[]> {
     const page = await this.session.page();
-    const sections = await loadPage(page, feedUrl());
-    return feedPosts(sections, limit);
+    await page.goto(feedUrl(), { waitUntil: "domcontentloaded" });
+    // The feed is a flat stream of post cards, not a headed document, so
+    // the heading-based extractSections() (built for profile/company/job
+    // pages) isn't the right tool here: it ends up grouping sidebar widget
+    // text (e.g. your own profile card) in with real posts. Collect each
+    // post's own text block directly instead.
+    return collectArticleTexts(page, limit);
   }
 
   /** Sends a message. Callers are expected to preview before calling this. */

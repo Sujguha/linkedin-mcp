@@ -78,3 +78,27 @@ export async function collectLinks(
 `;
   return page.evaluate(script) as Promise<{ text: string; url: string }[]>;
 }
+
+/**
+ * For streams of cards (e.g. a feed) rather than a headed document: collect
+ * each `role="article"` element's own text directly, instead of trying to
+ * group text under headings (extractSections), which has no boundary to
+ * work with on a page like this and ends up swallowing sidebar widgets.
+ */
+export async function collectArticleTexts(page: Page, limit: number): Promise<string[]> {
+  const script = `
+(() => {
+  var nodes = Array.prototype.slice.call(document.querySelectorAll('[role="article"], article'));
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < nodes.length && out.length < ${Number(limit)}; i++) {
+    var text = (nodes[i].innerText || "").trim();
+    if (!text || seen[text]) continue;
+    seen[text] = true;
+    out.push(text);
+  }
+  return out;
+})()
+`;
+  return page.evaluate(script) as Promise<string[]>;
+}
