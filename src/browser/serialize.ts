@@ -81,14 +81,24 @@ export async function collectLinks(
 
 /**
  * For streams of cards (e.g. a feed) rather than a headed document: collect
- * each `role="article"` element's own text directly, instead of trying to
- * group text under headings (extractSections), which has no boundary to
- * work with on a page like this and ends up swallowing sidebar widgets.
+ * each card's own text directly, instead of trying to group text under
+ * headings (extractSections), which has no boundary to work with on a page
+ * like this and ends up swallowing sidebar widgets. Tries `role="article"`
+ * first (the standard ARIA pattern for a feed item), then falls back to
+ * the direct children of a `role="feed"` container (ARIA's pattern for the
+ * scrollable list itself, for sites that mark up the container but not
+ * each card) in case the former finds nothing.
  */
 export async function collectArticleTexts(page: Page, limit: number): Promise<string[]> {
   const script = `
 (() => {
   var nodes = Array.prototype.slice.call(document.querySelectorAll('[role="article"], article'));
+  if (nodes.length === 0) {
+    var feeds = Array.prototype.slice.call(document.querySelectorAll('[role="feed"]'));
+    for (var f = 0; f < feeds.length; f++) {
+      nodes = nodes.concat(Array.prototype.slice.call(feeds[f].children));
+    }
+  }
   var seen = {};
   var out = [];
   for (var i = 0; i < nodes.length && out.length < ${Number(limit)}; i++) {

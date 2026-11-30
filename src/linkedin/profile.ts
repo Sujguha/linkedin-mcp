@@ -19,7 +19,7 @@ const SECTION_MATCHERS: Record<
   about: (h) => /^about$/i.test(h),
   experience: (h) => /^experience/i.test(h),
   education: (h) => /^education/i.test(h),
-  skills: (h) => /^skills/i.test(h),
+  skills: (h) => /skills/i.test(h),
 };
 
 /**

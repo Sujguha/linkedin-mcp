@@ -70,13 +70,21 @@ async function waitForHeading(page: Page): Promise<void> {
 /**
  * Several LinkedIn sections (and the feed) are mounted lazily as the page
  * is scrolled, not on initial load — nothing below the fold exists in the
- * DOM yet otherwise. Scroll down a few screens, pausing for content to
- * mount each time, then back to the top so section order stays sane.
+ * DOM yet otherwise. Scroll down repeatedly, pausing for content to mount
+ * each time, until the page stops growing (or a step cap is hit), then
+ * back to the top so section order stays sane. Adaptive rather than a
+ * fixed number of screens, since profile length varies a lot.
  */
-async function nudgeScroll(page: Page, steps = 4, pauseMs = 700): Promise<void> {
-  for (let i = 0; i < steps; i++) {
-    await page.evaluate("window.scrollBy(0, window.innerHeight * 0.9)").catch(() => {});
+async function nudgeScroll(page: Page, maxSteps = 15, pauseMs = 600): Promise<void> {
+  let lastHeight = -1;
+  for (let i = 0; i < maxSteps; i++) {
+    await page.evaluate("window.scrollBy(0, document.body.scrollHeight)").catch(() => {});
     await page.waitForTimeout(pauseMs);
+    const height = (await page
+      .evaluate("document.body.scrollHeight")
+      .catch(() => lastHeight)) as number;
+    if (height === lastHeight) break;
+    lastHeight = height;
   }
   await page.evaluate("window.scrollTo(0, 0)").catch(() => {});
   await page.waitForTimeout(300);

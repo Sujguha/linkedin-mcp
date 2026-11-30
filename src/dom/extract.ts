@@ -50,7 +50,15 @@ export function extractSections(root: DomNode): PageSections {
   function walk(node: DomNode): void {
     const level = levelOf(node);
     if (level !== null) {
-      const heading = node.text.trim();
+      // A heading's own label is very often wrapped in a nested <span>
+      // rather than sitting directly on the heading element, so reading
+      // only node.text (direct text) misses it entirely. Collect all of
+      // the heading's descendant text instead, and don't walk into its
+      // children afterward — there's nothing else meaningful inside a
+      // heading, and doing so would re-add the label as body text.
+      const headingParts: string[] = [];
+      collectText(node, headingParts);
+      const heading = headingParts.join(" ").trim();
       if (heading) {
         currentKey = heading;
         currentLevel = level;
@@ -59,8 +67,6 @@ export function extractSections(root: DomNode): PageSections {
           order.push(currentKey);
         }
       }
-      // Headings themselves contribute no body text; recurse for nested content.
-      for (const child of node.children) walk(child);
       return;
     }
 

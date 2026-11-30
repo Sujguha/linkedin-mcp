@@ -66,6 +66,25 @@ describe("extractSections", () => {
     expect(result.sections["Skills"]).toEqual(["TypeScript"]);
   });
 
+  it("reads a heading's label from nested children when it has no direct text of its own", () => {
+    // A heading whose label sits in a child <span> rather than directly on
+    // the heading element (a very common real-world pattern) still has to
+    // register as a section boundary, not fall through as body text of
+    // whatever section came before it.
+    const root = node({
+      tag: "main",
+      children: [
+        node({ tag: "h2", children: [node({ tag: "span", text: "Top skills" })] }),
+        node({ tag: "div", text: "TypeScript" }),
+      ],
+    });
+
+    const result = extractSections(root);
+    expect(result.order).toEqual(["Top skills"]);
+    expect(result.sections["Top skills"]).toEqual(["TypeScript"]);
+    expect(result.lead).toEqual([]);
+  });
+
   it("deduplicates consecutive repeated lines", () => {
     const root = node({
       tag: "main",
