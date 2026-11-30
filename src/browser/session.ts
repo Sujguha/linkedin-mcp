@@ -37,11 +37,10 @@ export class BrowserSession {
       channel: this.config.browserChannel || undefined,
     });
     try {
-      const context = await browser.newContext(
-        this.hasSavedLogin()
-          ? { storageState: this.config.storageStatePath }
-          : {},
-      );
+      const context = await browser.newContext({
+        viewport: { width: 1600, height: 1000 },
+        ...(this.hasSavedLogin() ? { storageState: this.config.storageStatePath } : {}),
+      });
       const page = await context.newPage();
       await page.goto(`${LINKEDIN_BASE}/login`, { waitUntil: "domcontentloaded" });
       logInfo(
@@ -84,6 +83,7 @@ export class BrowserSession {
     });
     this.context = await this.browser.newContext({
       storageState: this.config.storageStatePath,
+      viewport: { width: 1600, height: 1000 },
     });
     this.context.setDefaultNavigationTimeout(this.config.navTimeoutMs);
     return this.context;
