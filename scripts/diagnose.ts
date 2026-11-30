@@ -136,15 +136,47 @@ function __findScrollable() {
   console.log("\n=== Feed page ===");
   await page.goto("https://www.linkedin.com/feed/", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3000);
-  const feedCounts = await page.evaluate(`
-    ({
+
+  const FEED_TRACE_SCRIPT = `(() => {
+    ${FIND_SCROLLABLE_SCRIPT}
+    var el = __findScrollable();
+    return {
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
       articleRole: document.querySelectorAll('[role="article"]').length,
       articleTag: document.querySelectorAll("article").length,
       feedRole: document.querySelectorAll('[role="feed"]').length,
       mainChildren: (document.querySelector("main") || document.body).children.length,
+      bodyChildCount: document.body.children.length,
+    };
+  })()`;
+
+  console.log("Feed step 0 (before any scroll):", await page.evaluate(FEED_TRACE_SCRIPT));
+
+  let feedLastHeight = -1;
+  for (let i = 0; i < 10; i++) {
+    const height = (await page
+      .evaluate(
+        `(() => {
+          ${FIND_SCROLLABLE_SCRIPT}
+          var el = __findScrollable();
+          el.scrollTop = el.scrollHeight;
+          return el.scrollHeight;
+        })()`,
+      )
+      .catch(() => feedLastHeight)) as number;
+    await page.waitForTimeout(600);
+    console.log(`Feed step ${i + 1}:`, await page.evaluate(FEED_TRACE_SCRIPT));
+    if (height === feedLastHeight) break;
+    feedLastHeight = height;
+  }
+
+  const bodyTopTags = await page.evaluate(`
+    Array.prototype.slice.call(document.body.children).map(function (el) {
+      return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + " (" + el.children.length + " children)";
     })
   `);
-  console.log("Feed element counts:", feedCounts);
+  console.log("Top-level children of <body>:", bodyTopTags);
 
   await session.close();
 }
