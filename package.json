@@ -13,11 +13,13 @@
     "login": "tsx src/index.ts --login",
     "try": "tsx scripts/try.ts",
     "diagnose": "tsx scripts/diagnose.ts",
+    "daily-post": "tsx scripts/daily-post.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "install-browser": "patchright install chromium"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "@modelcontextprotocol/sdk": "^1.12.1",
     "patchright": "^1.64.3",
     "zod": "^3.24.1"

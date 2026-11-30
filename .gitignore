@@ -4,3 +4,5 @@ dist/
 *.log
 /state/
 package-lock.json
+/logs/
+scripts/.daily-post-state.json

@@ -1,0 +1,12 @@
+# One topic per line. Blank lines and lines starting with # are ignored.
+# daily-post.ts rotates through these in order, wrapping around, and
+# tracks where it left off in .daily-post-state.json so re-runs continue
+# rather than repeating. Edit this list freely.
+AI adoption in large enterprises: what actually works
+Lessons from leading a major release/change management program
+Why agile governance breaks down at scale, and what fixes it
+Building a high-performing team during a transformation
+What release management teaches you about risk
+Change management mistakes I see repeated across companies
+How to get executive buy-in for a transformation initiative
+The hardest part of enterprise transformation nobody talks about

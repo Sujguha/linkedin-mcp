@@ -28,6 +28,7 @@ A focused core set of tools, each read-only unless noted:
 | `get_job_details` | Read a job posting's title, company, location, description. |
 | `get_feed` | Read recent post snippets from your home feed. |
 | `send_message` *(write)* | Message a profile — always previews (`confirm:false`) before sending (`confirm:true`). |
+| `create_post` *(write)* | Publish a post to your feed — always previews (`confirm:false`) before publishing (`confirm:true`). |
 | `close_session` *(write)* | Close the shared browser without deleting the saved login. |
 
 ## How scraping works
@@ -63,6 +64,41 @@ with a valid, freshly-saved login.
 > (it periodically raises the minimum). You don't need that build — just
 > make sure you have a normal Google Chrome installed and use the default
 > `chrome` channel above.
+
+## Daily automated posting
+
+`scripts/daily-post.ts` picks the next topic from `scripts/topics.txt`
+(in order, wrapping around), drafts a post about it with the Claude API,
+and publishes it **directly, with no preview or approval step** — it's
+meant to run unattended on a schedule. Every run is logged to
+`logs/daily-post.jsonl` (topic, full text, and timestamp) so there's a
+record even without manual review; check it periodically, since nothing
+else catches a bad or repetitive post before it goes out.
+
+```bash
+cp scripts/topics.txt scripts/topics.txt.bak  # optional: keep the defaults
+# edit scripts/topics.txt with your own topics
+echo "ANTHROPIC_API_KEY=sk-ant-..." >> .env    # from console.anthropic.com/settings/keys
+npm run daily-post                             # test it once, manually, first
+```
+
+To run it daily, add a cron entry (`crontab -e`) pointing at this
+project with full paths (cron's PATH is minimal):
+
+```cron
+0 9 * * * cd /absolute/path/to/linkedin-mcp && /usr/local/bin/node --import tsx/esm scripts/daily-post.ts >> logs/cron.log 2>&1
+```
+
+Adjust the `node`/`tsx` path to match `which node` and
+`npm root -g`/`npm ls tsx` on your machine, and the time (`0 9 * * *` is
+9am daily) to taste.
+
+> This runs your real LinkedIn session unattended on a schedule —
+> exactly the pattern automated-posting detection looks for, and
+> automating LinkedIn activity at all is against its Terms of Service.
+> That's a real risk to the account running it; this script exists
+> because that was an explicit, informed choice for a personal account,
+> not a recommendation.
 
 Add to your MCP client's config:
 

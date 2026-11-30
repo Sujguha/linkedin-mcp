@@ -11,6 +11,7 @@ import { searchJobs } from "./search-jobs.js";
 import { getJobDetails } from "./get-job-details.js";
 import { getFeed } from "./get-feed.js";
 import { sendMessage } from "./send-message.js";
+import { createPost } from "./create-post.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function allTools(): ToolDefinition<any>[] {
@@ -27,5 +28,6 @@ export function allTools(): ToolDefinition<any>[] {
     getJobDetails,
     getFeed,
     sendMessage,
+    createPost,
   ];
 }

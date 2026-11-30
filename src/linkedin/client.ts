@@ -235,6 +235,23 @@ export class LinkedInClient {
     return posts;
   }
 
+  /** Publishes a post to the feed. Callers are expected to preview before calling this. */
+  async createPost(text: string): Promise<void> {
+    const page = await this.session.page();
+    await page.goto(feedUrl(), { waitUntil: "domcontentloaded" });
+
+    const startPostButton = page.getByRole("button", { name: /^start a post$/i }).first();
+    await startPostButton.click();
+
+    const composer = page.getByRole("textbox").first();
+    await composer.click();
+    await composer.fill(text);
+
+    const postButton = page.getByRole("button", { name: /^post$/i }).last();
+    await postButton.click();
+    await this.session.persist();
+  }
+
   /** Sends a message. Callers are expected to preview before calling this. */
   async sendMessage(identifier: string, text: string): Promise<void> {
     const page = await this.session.page();
