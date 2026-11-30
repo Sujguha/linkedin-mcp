@@ -29,9 +29,26 @@ export interface JobPayload {
   url: string;
 }
 
+/**
+ * Some LinkedIn URLs (notably /in/me/) do their own client-side redirect
+ * right after the initial load finishes, which can destroy the execution
+ * context mid-`page.evaluate`. Give the page a moment to settle and retry
+ * once rather than failing the whole call.
+ */
+async function serializeStable(page: Page) {
+  try {
+    return await serializeMainContent(page);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!message.includes("Execution context was destroyed")) throw err;
+    await page.waitForLoadState("domcontentloaded").catch(() => {});
+    return serializeMainContent(page);
+  }
+}
+
 async function loadPage(page: Page, url: string) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
-  const dom = await serializeMainContent(page);
+  const dom = await serializeStable(page);
   return extractSections(dom);
 }
 
@@ -41,8 +58,8 @@ export class LinkedInClient {
   async myProfile(): Promise<ProfilePayload> {
     const page = await this.session.page();
     await page.goto("https://www.linkedin.com/in/me/", { waitUntil: "domcontentloaded" });
+    const dom = await serializeStable(page);
     const finalUrl = page.url();
-    const dom = await serializeMainContent(page);
     return buildProfile(extractSections(dom), finalUrl);
   }
 
