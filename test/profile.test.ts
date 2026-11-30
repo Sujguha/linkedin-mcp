@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { buildProfile } from "../src/linkedin/profile.js";
+import type { PageSections } from "../src/dom/extract.js";
+
+function page(partial: Partial<PageSections>): PageSections {
+  return { lead: [], sections: {}, order: [], ...partial };
+}
+
+describe("buildProfile", () => {
+  it("reads name, headline, location from the lead lines in order", () => {
+    const profile = buildProfile(
+      page({ lead: ["Jane Doe", "Senior Engineer at Acme", "San Francisco, CA"] }),
+      "https://www.linkedin.com/in/jane-doe/",
+    );
+
+    expect(profile.name).toBe("Jane Doe");
+    expect(profile.headline).toBe("Senior Engineer at Acme");
+    expect(profile.location).toBe("San Francisco, CA");
+    expect(profile.url).toBe("https://www.linkedin.com/in/jane-doe/");
+  });
+
+  it("maps matching sections and leaves the rest null", () => {
+    const profile = buildProfile(
+      page({
+        lead: ["Jane Doe"],
+        order: ["About", "Experience 2010-2024", "Education"],
+        sections: {
+          About: ["Builds things."],
+          "Experience 2010-2024": ["Acme — Engineer"],
+          Education: ["State University"],
+        },
+      }),
+      "https://www.linkedin.com/in/jane-doe/",
+    );
+
+    expect(profile.about).toEqual(["Builds things."]);
+    expect(profile.experience).toEqual(["Acme — Engineer"]);
+    expect(profile.education).toEqual(["State University"]);
+    expect(profile.skills).toBeNull();
+  });
+
+  it("leaves a field null when its section exists but is empty", () => {
+    const profile = buildProfile(
+      page({ lead: [], order: ["Skills"], sections: { Skills: [] } }),
+      "https://www.linkedin.com/in/jane-doe/",
+    );
+
+    expect(profile.skills).toBeNull();
+  });
+});

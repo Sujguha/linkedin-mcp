@@ -1,0 +1,103 @@
+/**
+ * Generic, selector-light page scraping.
+ *
+ * LinkedIn's internal class names churn constantly, so rather than hardcode
+ * brittle CSS selectors we walk the page by heading structure: every
+ * heading (h1-h3, or an element with role="heading") starts a new named
+ * section, and the text of the nodes that follow it (until the next
+ * heading of the same or higher level) becomes that section's content.
+ * This is coarser than a hand-tuned scraper but survives markup changes
+ * much better, at the cost of occasionally grouping unrelated text.
+ */
+
+export interface DomNode {
+  tag: string;
+  role: string | null;
+  headingLevel: number | null;
+  text: string;
+  children: DomNode[];
+}
+
+export interface PageSections {
+  /** Text before the first heading, e.g. a name/headline block. */
+  lead: string[];
+  /** Heading text -> the text lines found under it. */
+  sections: Record<string, string[]>;
+  /** Section names in document order, for stable display. */
+  order: string[];
+}
+
+function levelOf(node: DomNode): number | null {
+  if (node.headingLevel !== null) return node.headingLevel;
+  if (node.role === "heading") return 10; // ARIA heading without a native level
+  return null;
+}
+
+export function extractSections(root: DomNode): PageSections {
+  const lead: string[] = [];
+  const sections: Record<string, string[]> = {};
+  const order: string[] = [];
+
+  let currentKey: string | null = null;
+  let currentLevel = 0;
+
+  function collectText(node: DomNode, into: string[]): void {
+    const trimmed = node.text.trim();
+    if (trimmed) into.push(trimmed);
+    for (const child of node.children) collectText(child, into);
+  }
+
+  function walk(node: DomNode): void {
+    const level = levelOf(node);
+    if (level !== null) {
+      const heading = node.text.trim();
+      if (heading) {
+        currentKey = heading;
+        currentLevel = level;
+        if (!(currentKey in sections)) {
+          sections[currentKey] = [];
+          order.push(currentKey);
+        }
+      }
+      // Headings themselves contribute no body text; recurse for nested content.
+      for (const child of node.children) walk(child);
+      return;
+    }
+
+    if (node.children.length === 0) {
+      const trimmed = node.text.trim();
+      if (!trimmed) return;
+      if (currentKey === null) {
+        lead.push(trimmed);
+      } else {
+        sections[currentKey].push(trimmed);
+      }
+      return;
+    }
+
+    for (const child of node.children) walk(child);
+  }
+
+  walk(root);
+
+  // De-duplicate consecutive identical lines (common with nested ARIA labels
+  // that repeat the same visible text).
+  const dedupe = (lines: string[]): string[] =>
+    lines.filter((line, i) => line !== lines[i - 1]);
+
+  return {
+    lead: dedupe(lead),
+    sections: Object.fromEntries(
+      Object.entries(sections).map(([key, lines]) => [key, dedupe(lines)]),
+    ),
+    order,
+  };
+}
+
+export function findSection(
+  page: PageSections,
+  nameMatch: (heading: string) => boolean,
+): string[] | null {
+  const key = page.order.find(nameMatch);
+  return key ? page.sections[key] : null;
+}

@@ -1,0 +1,128 @@
+import type { Page } from "playwright";
+import { extractSections } from "../dom/extract.js";
+import { serializeMainContent, collectLinks } from "../browser/serialize.js";
+import { buildProfile, type ProfilePayload } from "./profile.js";
+import { dedupeLinks, feedPosts, isCompanyLink, isJobLink, isProfileLink, type LinkResult } from "./results.js";
+import {
+  feedUrl,
+  jobUrl,
+  resolveCompanyUrl,
+  resolveProfileUrl,
+  searchCompaniesUrl,
+  searchJobsUrl,
+  searchPeopleUrl,
+  type BrowserSession,
+} from "../browser/session.js";
+
+export interface CompanyPayload {
+  name: string | null;
+  tagline: string | null;
+  about: string[] | null;
+  url: string;
+}
+
+export interface JobPayload {
+  title: string | null;
+  company: string | null;
+  location: string | null;
+  description: string[] | null;
+  url: string;
+}
+
+async function loadPage(page: Page, url: string) {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  const dom = await serializeMainContent(page);
+  return extractSections(dom);
+}
+
+export class LinkedInClient {
+  constructor(private readonly session: BrowserSession) {}
+
+  async myProfile(): Promise<ProfilePayload> {
+    const page = await this.session.page();
+    await page.goto("https://www.linkedin.com/in/me/", { waitUntil: "domcontentloaded" });
+    const finalUrl = page.url();
+    const dom = await serializeMainContent(page);
+    return buildProfile(extractSections(dom), finalUrl);
+  }
+
+  async personProfile(identifier: string): Promise<ProfilePayload> {
+    const page = await this.session.page();
+    const url = resolveProfileUrl(identifier);
+    const sections = await loadPage(page, url);
+    return buildProfile(sections, url);
+  }
+
+  async companyProfile(identifier: string): Promise<CompanyPayload> {
+    const page = await this.session.page();
+    const url = resolveCompanyUrl(identifier);
+    const sections = await loadPage(page, url);
+    const [name = null, tagline = null] = sections.lead;
+    return {
+      name,
+      tagline,
+      about: sections.sections["About"] ?? sections.sections["Overview"] ?? null,
+      url,
+    };
+  }
+
+  async jobDetails(jobIdOrUrl: string): Promise<JobPayload> {
+    const page = await this.session.page();
+    const url = jobUrl(jobIdOrUrl);
+    const sections = await loadPage(page, url);
+    const [title = null, company = null, location = null] = sections.lead;
+    return {
+      title,
+      company,
+      location,
+      description:
+        sections.sections["About the job"] ?? sections.sections["Description"] ?? null,
+      url,
+    };
+  }
+
+  async searchPeople(query: string, limit = 10): Promise<LinkResult[]> {
+    const page = await this.session.page();
+    await page.goto(searchPeopleUrl(query), { waitUntil: "domcontentloaded" });
+    const links = await collectLinks(page, /\/in\/[^/?]+\/?$/);
+    return dedupeLinks(links.filter((l) => isProfileLink(l.url)), limit);
+  }
+
+  async searchCompanies(query: string, limit = 10): Promise<LinkResult[]> {
+    const page = await this.session.page();
+    await page.goto(searchCompaniesUrl(query), { waitUntil: "domcontentloaded" });
+    const links = await collectLinks(page, /\/company\/[^/?]+\/?$/);
+    return dedupeLinks(links.filter((l) => isCompanyLink(l.url)), limit);
+  }
+
+  async searchJobs(query: string, location?: string, limit = 10): Promise<LinkResult[]> {
+    const page = await this.session.page();
+    await page.goto(searchJobsUrl(query, location), { waitUntil: "domcontentloaded" });
+    const links = await collectLinks(page, /\/jobs\/view\/\d+/);
+    return dedupeLinks(links.filter((l) => isJobLink(l.url)), limit);
+  }
+
+  async feed(limit = 10): Promise<string[]> {
+    const page = await this.session.page();
+    const sections = await loadPage(page, feedUrl());
+    return feedPosts(sections, limit);
+  }
+
+  /** Sends a message. Callers are expected to preview before calling this. */
+  async sendMessage(identifier: string, text: string): Promise<void> {
+    const page = await this.session.page();
+    const url = resolveProfileUrl(identifier);
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+
+    const messageButton = page.getByRole("button", { name: /^message$/i }).first();
+    await messageButton.click();
+
+    const composer = page.getByRole("textbox").last();
+    await composer.click();
+    await composer.fill(text);
+
+    const sendButton = page.getByRole("button", { name: /^send$/i }).last();
+    await sendButton.click();
+    await this.session.persist();
+  }
+}
