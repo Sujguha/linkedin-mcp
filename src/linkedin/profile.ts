@@ -37,6 +37,7 @@ const NOISE_LINE_PATTERNS: RegExp[] = [
   /^(he|she|they)\s*\/\s*(him|her|them)$/i,
   /^verify\b/i,
   /^(follow|connect|message|save|unfollow)$/i,
+  /^show all\b/i,
 ];
 
 function isNoiseLine(line: string): boolean {

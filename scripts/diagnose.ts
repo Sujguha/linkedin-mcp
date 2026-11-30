@@ -70,6 +70,27 @@ function __findScrollable() {
   })()`);
   console.log("Detected scroll container (before scrolling):", containerInfo);
 
+  const TRACE_SCRIPT = `(() => {
+    ${FIND_SCROLLABLE_SCRIPT}
+    var el = __findScrollable();
+    var headings = Array.prototype.slice.call(document.querySelectorAll("h1,h2,h3,h4,h5,h6,[role=heading]"));
+    function labelOf(h) { return (h.innerText || "").trim(); }
+    var hasExperience = headings.some(function (h) { return /^experience/i.test(labelOf(h)); });
+    var hasEducation = headings.some(function (h) { return /^education/i.test(labelOf(h)); });
+    var expContainer = document.getElementById("profileCardsExperienceOnlysujoy-g-transformation");
+    return {
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
+      hasExperienceHeading: hasExperience,
+      hasEducationHeading: hasEducation,
+      experienceContainerExists: !!expContainer,
+      experienceContainerText: expContainer ? (expContainer.innerText || "").trim().slice(0, 120) : null,
+      experienceContainerChildCount: expContainer ? expContainer.children.length : null,
+    };
+  })()`;
+
+  console.log("Step 0 (before any scroll):", await page.evaluate(TRACE_SCRIPT));
+
   let lastHeight = -1;
   for (let i = 0; i < 15; i++) {
     const height = (await page
@@ -83,6 +104,7 @@ function __findScrollable() {
       )
       .catch(() => lastHeight)) as number;
     await page.waitForTimeout(600);
+    console.log(`Step ${i + 1}:`, await page.evaluate(TRACE_SCRIPT));
     if (height === lastHeight) break;
     lastHeight = height;
   }
