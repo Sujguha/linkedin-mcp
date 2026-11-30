@@ -1,5 +1,5 @@
 import type { Page } from "patchright";
-import { extractSections } from "../dom/extract.js";
+import { extractSections, mergeSections, type PageSections } from "../dom/extract.js";
 import { serializeMainContent, collectLinks, collectArticleTexts } from "../browser/serialize.js";
 import { buildProfile, type ProfilePayload } from "./profile.js";
 import { dedupeLinks, isCompanyLink, isJobLink, isProfileLink, type LinkResult } from "./results.js";
@@ -86,33 +86,22 @@ function __findScrollable() {
 }
 `;
 
-/**
- * Several LinkedIn sections (and the feed) are mounted lazily as the page
- * is scrolled, not on initial load — nothing below the fold exists in the
- * DOM yet otherwise. Scrolling `window`/`document.body` can be a no-op:
- * some layouts put the real scroll container on an inner element instead
- * (body's own scrollHeight then never changes no matter how far "down"
- * we scroll). Find whichever element actually has scrollable overflow and
- * the most room to scroll, and scroll that — repeatedly, until it stops
- * growing or a step cap is hit — then back to the top.
- */
-async function nudgeScroll(page: Page, maxSteps = 15, pauseMs = 600): Promise<void> {
-  let lastHeight = -1;
-  for (let i = 0; i < maxSteps; i++) {
-    const height = (await page
-      .evaluate(
-        `(() => {
-          ${FIND_SCROLLABLE_SCRIPT}
-          var el = __findScrollable();
-          el.scrollTop = el.scrollHeight;
-          return el.scrollHeight;
-        })()`,
-      )
-      .catch(() => lastHeight)) as number;
-    await page.waitForTimeout(pauseMs);
-    if (height === lastHeight) break;
-    lastHeight = height;
-  }
+async function scrollStep(page: Page, lastHeight: number): Promise<number> {
+  const height = (await page
+    .evaluate(
+      `(() => {
+        ${FIND_SCROLLABLE_SCRIPT}
+        var el = __findScrollable();
+        el.scrollTop = el.scrollHeight;
+        return el.scrollHeight;
+      })()`,
+    )
+    .catch(() => lastHeight)) as number;
+  await page.waitForTimeout(600);
+  return height;
+}
+
+async function scrollToTop(page: Page): Promise<void> {
   await page
     .evaluate(
       `(() => {
@@ -125,12 +114,34 @@ async function nudgeScroll(page: Page, maxSteps = 15, pauseMs = 600): Promise<vo
   await page.waitForTimeout(300);
 }
 
+/**
+ * Pages with a lot of content (many profile sections, the feed) virtualize
+ * far-off-screen parts away again once scrolled well past them, not just
+ * lazily mount them on the way down — so reading the DOM only once, after
+ * scrolling all the way to the bottom, can miss sections that already
+ * mounted and un-mounted earlier in that scroll (see dom/extract.ts
+ * mergeSections). Read and merge a snapshot before each scroll step
+ * (including the very first, pre-scroll one) instead of just at the end.
+ */
+async function collectSectionsWhileScrolling(page: Page, maxSteps = 15): Promise<PageSections> {
+  let merged: PageSections = { lead: [], sections: {}, order: [] };
+  let lastHeight = -1;
+  for (let i = 0; i <= maxSteps; i++) {
+    const dom = await serializeStable(page);
+    merged = mergeSections(merged, extractSections(dom));
+    if (i === maxSteps) break;
+    const height = await scrollStep(page, lastHeight);
+    if (height === lastHeight) break;
+    lastHeight = height;
+  }
+  await scrollToTop(page);
+  return merged;
+}
+
 async function loadPage(page: Page, url: string) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await waitForHeading(page);
-  await nudgeScroll(page);
-  const dom = await serializeStable(page);
-  return extractSections(dom);
+  return collectSectionsWhileScrolling(page);
 }
 
 export class LinkedInClient {
@@ -147,10 +158,9 @@ export class LinkedInClient {
       .catch(() => {});
     await page.waitForLoadState("domcontentloaded").catch(() => {});
     await waitForHeading(page);
-    await nudgeScroll(page);
-    const dom = await serializeStable(page);
+    const sections = await collectSectionsWhileScrolling(page);
     const finalUrl = page.url();
-    return buildProfile(extractSections(dom), finalUrl);
+    return buildProfile(sections, finalUrl);
   }
 
   async personProfile(identifier: string): Promise<ProfilePayload> {
@@ -216,12 +226,27 @@ export class LinkedInClient {
     // the heading-based extractSections() (built for profile/company/job
     // pages) isn't the right tool here: it ends up grouping sidebar widget
     // text (e.g. your own profile card) in with real posts. Collect each
-    // post's own text block directly instead, once posts have actually
-    // mounted — the feed only renders cards as they scroll near the
-    // viewport, so nothing may exist in the DOM at all until we scroll.
+    // post's own text block directly instead. Posts mount as they scroll
+    // near the viewport and can un-mount again once scrolled well past,
+    // so accumulate across scroll steps rather than reading only once.
     await page.waitForSelector('[role="article"], article', { timeout: 15000 }).catch(() => {});
-    await nudgeScroll(page);
-    return collectArticleTexts(page, limit);
+    const seen = new Set<string>();
+    const posts: string[] = [];
+    let lastHeight = -1;
+    for (let i = 0; i <= 15 && posts.length < limit; i++) {
+      for (const text of await collectArticleTexts(page, limit * 3)) {
+        if (seen.has(text)) continue;
+        seen.add(text);
+        posts.push(text);
+        if (posts.length >= limit) break;
+      }
+      if (i === 15 || posts.length >= limit) break;
+      const height = await scrollStep(page, lastHeight);
+      if (height === lastHeight) break;
+      lastHeight = height;
+    }
+    await scrollToTop(page);
+    return posts;
   }
 
   /** Sends a message. Callers are expected to preview before calling this. */

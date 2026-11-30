@@ -100,6 +100,36 @@ export function extractSections(root: DomNode): PageSections {
   };
 }
 
+/**
+ * Combines sections captured at different points in time, such as one
+ * snapshot per scroll step on a page that virtualizes far-off-screen
+ * content away again (mounts it, then un-mounts it once scrolled well
+ * past). A section is kept from whichever snapshot first captured it with
+ * actual content, since a later snapshot that no longer sees it (because
+ * it has since been virtualized away) should not erase what we already
+ * have.
+ */
+export function mergeSections(a: PageSections, b: PageSections): PageSections {
+  const sections: Record<string, string[]> = { ...a.sections };
+  const order = [...a.order];
+
+  for (const key of b.order) {
+    const existing = sections[key];
+    if (existing === undefined) {
+      sections[key] = b.sections[key];
+      order.push(key);
+    } else if (existing.length === 0 && b.sections[key].length > 0) {
+      sections[key] = b.sections[key];
+    }
+  }
+
+  return {
+    lead: a.lead.length > 0 ? a.lead : b.lead,
+    sections,
+    order,
+  };
+}
+
 export function findSection(
   page: PageSections,
   nameMatch: (heading: string) => boolean,

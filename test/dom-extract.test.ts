@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractSections, findSection, type DomNode } from "../src/dom/extract.js";
+import { extractSections, findSection, mergeSections, type DomNode } from "../src/dom/extract.js";
 
 function node(partial: Partial<DomNode> & { tag: string }): DomNode {
   // Mirrors browser/serialize.ts: h1-h6 always carry their native heading
@@ -98,6 +98,40 @@ describe("extractSections", () => {
 
     const result = extractSections(root);
     expect(result.sections["About"]).toEqual(["Same line", "Different line"]);
+  });
+});
+
+describe("mergeSections", () => {
+  it("keeps a section from whichever snapshot first captured it with content", () => {
+    const early = { lead: [], sections: { Experience: ["Acme — Engineer"] }, order: ["Experience"] };
+    const late = { lead: [], sections: { Experience: [], Skills: ["TypeScript"] }, order: ["Experience", "Skills"] };
+
+    const merged = mergeSections(early, late);
+    expect(merged.sections["Experience"]).toEqual(["Acme — Engineer"]);
+    expect(merged.sections["Skills"]).toEqual(["TypeScript"]);
+    expect(merged.order).toEqual(["Experience", "Skills"]);
+  });
+
+  it("fills in a section later if the earlier snapshot saw only an empty shell", () => {
+    const early = { lead: [], sections: { Education: [] }, order: ["Education"] };
+    const late = { lead: [], sections: { Education: ["State University"] }, order: ["Education"] };
+
+    const merged = mergeSections(early, late);
+    expect(merged.sections["Education"]).toEqual(["State University"]);
+  });
+
+  it("prefers the earlier lead but falls back to the later one if empty", () => {
+    const withLead = mergeSections(
+      { lead: ["Jane Doe"], sections: {}, order: [] },
+      { lead: ["Someone Else"], sections: {}, order: [] },
+    );
+    expect(withLead.lead).toEqual(["Jane Doe"]);
+
+    const withoutEarlyLead = mergeSections(
+      { lead: [], sections: {}, order: [] },
+      { lead: ["Jane Doe"], sections: {}, order: [] },
+    );
+    expect(withoutEarlyLead.lead).toEqual(["Jane Doe"]);
   });
 });
 
