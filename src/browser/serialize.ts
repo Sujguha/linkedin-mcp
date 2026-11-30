@@ -107,19 +107,23 @@ export async function collectLinks(
 
 /**
  * For streams of cards (e.g. a feed) rather than a headed document: collect
- * each card's own text directly, instead of trying to group text under
+ * a short preview of each item, instead of trying to group text under
  * headings (extractSections), which has no boundary to work with on a page
  * like this and ends up swallowing sidebar widgets. Tries `role="article"`
  * first (the standard ARIA pattern for a feed item), then a `role="feed"`
  * container's direct children (ARIA's pattern for the scrollable list
- * itself, for sites that mark up the container but not each card), and
- * finally falls back to the direct children of whichever element is the
- * real scroll container — LinkedIn's feed, for one, carries none of those
- * ARIA roles at all, but in a virtualized infinite-scroll list the scroll
- * container's own direct children are almost always one wrapper per item
- * regardless of semantic markup.
+ * itself, for sites that mark up the container but not each card). Neither
+ * exists on LinkedIn's feed, so as a last resort it splits the scroll
+ * container's own text on the repeating "Feed post" marker LinkedIn
+ * inserts before each item (likely a visually-hidden accessibility label) -
+ * the scroll container's direct *elements* turned out to be one giant
+ * wrapper for the whole feed, not one per post, so that boundary has to
+ * come from the text itself. Each result is truncated to a short preview:
+ * this is meant to surface what's in the feed, not reproduce whole posts
+ * written by other people.
  */
 export async function collectArticleTexts(page: Page, limit: number): Promise<string[]> {
+  const previewChars = 320;
   const script = `
 (() => {
   ${FIND_SCROLLABLE_SCRIPT}
@@ -131,7 +135,17 @@ export async function collectArticleTexts(page: Page, limit: number): Promise<st
     }
   }
   if (nodes.length === 0) {
-    nodes = Array.prototype.slice.call(__findScrollable().children);
+    var marker = "Feed post";
+    var fullText = __findScrollable().innerText || "";
+    var markerIndex = fullText.indexOf(marker);
+    if (markerIndex === -1) {
+      nodes = Array.prototype.slice.call(__findScrollable().children);
+    } else {
+      nodes = fullText
+        .slice(markerIndex + marker.length)
+        .split(marker)
+        .map(function (t) { return { innerText: t }; });
+    }
   }
   var seen = {};
   var out = [];
@@ -139,7 +153,8 @@ export async function collectArticleTexts(page: Page, limit: number): Promise<st
     var text = (nodes[i].innerText || "").trim();
     if (!text || text.length < 20 || seen[text]) continue;
     seen[text] = true;
-    out.push(text);
+    var preview = text.length > ${previewChars} ? text.slice(0, ${previewChars}).trim() + "…" : text;
+    out.push(preview);
   }
   return out;
 })()
