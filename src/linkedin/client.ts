@@ -67,26 +67,61 @@ async function waitForHeading(page: Page): Promise<void> {
     .catch(() => {});
 }
 
+const FIND_SCROLLABLE_SCRIPT = `
+function __findScrollable() {
+  var best = document.scrollingElement || document.documentElement;
+  var bestDelta = best.scrollHeight - best.clientHeight;
+  var all = document.querySelectorAll("*");
+  for (var i = 0; i < all.length; i++) {
+    var el = all[i];
+    var cs = window.getComputedStyle(el);
+    if (cs.overflowY !== "auto" && cs.overflowY !== "scroll") continue;
+    var delta = el.scrollHeight - el.clientHeight;
+    if (delta > bestDelta) {
+      bestDelta = delta;
+      best = el;
+    }
+  }
+  return best;
+}
+`;
+
 /**
  * Several LinkedIn sections (and the feed) are mounted lazily as the page
  * is scrolled, not on initial load — nothing below the fold exists in the
- * DOM yet otherwise. Scroll down repeatedly, pausing for content to mount
- * each time, until the page stops growing (or a step cap is hit), then
- * back to the top so section order stays sane. Adaptive rather than a
- * fixed number of screens, since profile length varies a lot.
+ * DOM yet otherwise. Scrolling `window`/`document.body` can be a no-op:
+ * some layouts put the real scroll container on an inner element instead
+ * (body's own scrollHeight then never changes no matter how far "down"
+ * we scroll). Find whichever element actually has scrollable overflow and
+ * the most room to scroll, and scroll that — repeatedly, until it stops
+ * growing or a step cap is hit — then back to the top.
  */
 async function nudgeScroll(page: Page, maxSteps = 15, pauseMs = 600): Promise<void> {
   let lastHeight = -1;
   for (let i = 0; i < maxSteps; i++) {
-    await page.evaluate("window.scrollBy(0, document.body.scrollHeight)").catch(() => {});
-    await page.waitForTimeout(pauseMs);
     const height = (await page
-      .evaluate("document.body.scrollHeight")
+      .evaluate(
+        `(() => {
+          ${FIND_SCROLLABLE_SCRIPT}
+          var el = __findScrollable();
+          el.scrollTop = el.scrollHeight;
+          return el.scrollHeight;
+        })()`,
+      )
       .catch(() => lastHeight)) as number;
+    await page.waitForTimeout(pauseMs);
     if (height === lastHeight) break;
     lastHeight = height;
   }
-  await page.evaluate("window.scrollTo(0, 0)").catch(() => {});
+  await page
+    .evaluate(
+      `(() => {
+        ${FIND_SCROLLABLE_SCRIPT}
+        window.scrollTo(0, 0);
+        __findScrollable().scrollTop = 0;
+      })()`,
+    )
+    .catch(() => {});
   await page.waitForTimeout(300);
 }
 

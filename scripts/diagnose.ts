@@ -39,15 +39,55 @@ async function main(): Promise<void> {
 
   console.log("URL:", page.url());
 
+  const FIND_SCROLLABLE_SCRIPT = `
+function __findScrollable() {
+  var best = document.scrollingElement || document.documentElement;
+  var bestDelta = best.scrollHeight - best.clientHeight;
+  var all = document.querySelectorAll("*");
+  for (var i = 0; i < all.length; i++) {
+    var el = all[i];
+    var cs = window.getComputedStyle(el);
+    if (cs.overflowY !== "auto" && cs.overflowY !== "scroll") continue;
+    var delta = el.scrollHeight - el.clientHeight;
+    if (delta > bestDelta) {
+      bestDelta = delta;
+      best = el;
+    }
+  }
+  return best;
+}
+`;
+
+  const containerInfo = await page.evaluate(`(() => {
+    ${FIND_SCROLLABLE_SCRIPT}
+    var el = __findScrollable();
+    return {
+      tag: el.tagName.toLowerCase(),
+      isDocumentElement: el === document.documentElement,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    };
+  })()`);
+  console.log("Detected scroll container (before scrolling):", containerInfo);
+
   let lastHeight = -1;
   for (let i = 0; i < 15; i++) {
-    await page.evaluate("window.scrollBy(0, document.body.scrollHeight)").catch(() => {});
+    const height = (await page
+      .evaluate(
+        `(() => {
+          ${FIND_SCROLLABLE_SCRIPT}
+          var el = __findScrollable();
+          el.scrollTop = el.scrollHeight;
+          return el.scrollHeight;
+        })()`,
+      )
+      .catch(() => lastHeight)) as number;
     await page.waitForTimeout(600);
-    const height = (await page.evaluate("document.body.scrollHeight").catch(() => lastHeight)) as number;
     if (height === lastHeight) break;
     lastHeight = height;
   }
-  console.log("Final document.body.scrollHeight:", lastHeight);
+  console.log("Final scroll container height:", lastHeight);
+  console.log("document.body.scrollHeight (for comparison):", await page.evaluate("document.body.scrollHeight"));
 
   const headings = await page.evaluate(`
     Array.prototype.slice.call(document.querySelectorAll("h1,h2,h3,h4,h5,h6,[role=heading]"))
