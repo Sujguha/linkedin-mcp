@@ -11,6 +11,7 @@
     "build": "tsc",
     "dev": "tsx src/index.ts",
     "login": "tsx src/index.ts --login",
+    "try": "tsx scripts/try.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "install-browser": "playwright install chromium"
