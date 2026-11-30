@@ -48,15 +48,21 @@ npm run login        # opens a browser window — sign in to LinkedIn once
 ```
 
 By default this drives your already-installed **Google Chrome** (no extra
-download). If you'd rather use Playwright's own managed Chromium build
+download). If you'd rather use a separately managed Chromium build
 instead, run `npm run install-browser` and set `LINKEDIN_MCP_BROWSER_CHANNEL=`
 (empty) in `.env`.
 
-> **"Playwright does not support chromium on mac&lt;N&gt;" / "Executable
-> doesn't exist"**: this means Playwright's own Chromium build refuses your
-> macOS version (it periodically raises the minimum). You don't need that
-> build — just make sure you have a normal Google Chrome installed and use
-> the default `chrome` channel above.
+This uses [Patchright](https://github.com/Kaliiiiiiiiii-Vinyzu/patchright), a
+drop-in, patched build of Playwright that avoids several automation tells
+(e.g. `navigator.webdriver`) sites use to flag and authwall scripted
+browsers — plain Playwright reliably gets this treatment from LinkedIn even
+with a valid, freshly-saved login.
+
+> **"...does not support chromium on mac&lt;N&gt;" / "Executable doesn't
+> exist"**: this means the managed Chromium build refuses your macOS version
+> (it periodically raises the minimum). You don't need that build — just
+> make sure you have a normal Google Chrome installed and use the default
+> `chrome` channel above.
 
 Add to your MCP client's config:
 
@@ -89,7 +95,7 @@ npm test             # vitest (pure functions only; no browser, no network)
 src/
   config.ts              env parsing (zod)
   dom/extract.ts          generic heading-based page -> sections (pure, tested)
-  browser/session.ts      Playwright context lifecycle, login, URL builders
+  browser/session.ts      browser context lifecycle (Patchright), login, URL builders
   browser/serialize.ts     in-page DOM walker + link collector (runs via page.evaluate)
   linkedin/client.ts      ties browser session + extraction into one LinkedIn API
   linkedin/profile.ts     sections -> ProfilePayload (pure, tested)

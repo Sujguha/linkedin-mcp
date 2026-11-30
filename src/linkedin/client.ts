@@ -1,4 +1,4 @@
-import type { Page } from "playwright";
+import type { Page } from "patchright";
 import { extractSections } from "../dom/extract.js";
 import { serializeMainContent, collectLinks } from "../browser/serialize.js";
 import { buildProfile, type ProfilePayload } from "./profile.js";
