@@ -32,7 +32,10 @@ export class BrowserSession {
 
   async login(): Promise<{ loggedIn: boolean }> {
     fs.mkdirSync(this.config.stateDir, { recursive: true });
-    const browser = await chromium.launch({ headless: false });
+    const browser = await chromium.launch({
+      headless: false,
+      channel: this.config.browserChannel || undefined,
+    });
     try {
       const context = await browser.newContext(
         this.hasSavedLogin()
@@ -57,7 +60,10 @@ export class BrowserSession {
     if (this.context) return this.context;
     if (!this.hasSavedLogin()) throw new LoginRequiredError();
 
-    this.browser = await chromium.launch({ headless: this.config.headless });
+    this.browser = await chromium.launch({
+      headless: this.config.headless,
+      channel: this.config.browserChannel || undefined,
+    });
     this.context = await this.browser.newContext({
       storageState: this.config.storageStatePath,
     });

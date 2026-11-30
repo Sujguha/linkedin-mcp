@@ -12,6 +12,14 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v ? Number.parseInt(v, 10) : 20000)),
+  // "chrome" (default) drives your already-installed Google Chrome instead
+  // of Playwright's own downloaded Chromium build, which some Playwright
+  // versions refuse to install on older OS releases (e.g. macOS 12). Set to
+  // an empty string to use Playwright's bundled Chromium instead.
+  LINKEDIN_MCP_BROWSER_CHANNEL: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? "chrome" : v.trim())),
 });
 
 export interface Config {
@@ -19,6 +27,8 @@ export interface Config {
   storageStatePath: string;
   headless: boolean;
   navTimeoutMs: number;
+  /** Playwright "channel" to launch, e.g. "chrome"; empty string = Playwright's own Chromium. */
+  browserChannel: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -32,5 +42,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     storageStatePath: path.join(stateDir, "storage-state.json"),
     headless: parsed.LINKEDIN_MCP_HEADLESS,
     navTimeoutMs: parsed.LINKEDIN_MCP_NAV_TIMEOUT_MS,
+    browserChannel: parsed.LINKEDIN_MCP_BROWSER_CHANNEL,
   };
 }

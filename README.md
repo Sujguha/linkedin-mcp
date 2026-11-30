@@ -42,10 +42,21 @@ redesigns — expect occasional odd grouping rather than a hard failure.
 ## Setup
 
 ```bash
-npm install          # also runs `playwright install chromium`
+npm install
 cp .env.example .env # optional: tweak state dir / headless / timeout
 npm run login        # opens a browser window — sign in to LinkedIn once
 ```
+
+By default this drives your already-installed **Google Chrome** (no extra
+download). If you'd rather use Playwright's own managed Chromium build
+instead, run `npm run install-browser` and set `LINKEDIN_MCP_BROWSER_CHANNEL=`
+(empty) in `.env`.
+
+> **"Playwright does not support chromium on mac&lt;N&gt;" / "Executable
+> doesn't exist"**: this means Playwright's own Chromium build refuses your
+> macOS version (it periodically raises the minimum). You don't need that
+> build — just make sure you have a normal Google Chrome installed and use
+> the default `chrome` channel above.
 
 Add to your MCP client's config:
 

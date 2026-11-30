@@ -13,7 +13,7 @@
     "login": "tsx src/index.ts --login",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "postinstall": "playwright install chromium"
+    "install-browser": "playwright install chromium"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
