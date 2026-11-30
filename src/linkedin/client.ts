@@ -46,8 +46,30 @@ async function serializeStable(page: Page) {
   }
 }
 
+/**
+ * LinkedIn's pages are client-rendered: `domcontentloaded` fires on the
+ * page shell, well before the actual profile/company/job content has come
+ * in over the network and been painted. Wait for a real signal that
+ * content arrived (an <h1> with text — true for profile, company, and job
+ * pages alike) rather than reading an empty shell. Written as a string,
+ * not a function, for the same tsx/esbuild `__name` reason as serialize.ts.
+ */
+async function waitForHeading(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      `(() => {
+        var h1 = document.querySelector("h1");
+        return !!h1 && h1.innerText.trim().length > 0;
+      })()`,
+      undefined,
+      { timeout: 15000 },
+    )
+    .catch(() => {});
+}
+
 async function loadPage(page: Page, url: string) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
+  await waitForHeading(page);
   const dom = await serializeStable(page);
   return extractSections(dom);
 }
@@ -65,6 +87,7 @@ export class LinkedInClient {
       .waitForURL((url) => !url.pathname.startsWith("/in/me"), { timeout: 15000 })
       .catch(() => {});
     await page.waitForLoadState("domcontentloaded").catch(() => {});
+    await waitForHeading(page);
     const dom = await serializeStable(page);
     const finalUrl = page.url();
     return buildProfile(extractSections(dom), finalUrl);
@@ -133,7 +156,9 @@ export class LinkedInClient {
     // the heading-based extractSections() (built for profile/company/job
     // pages) isn't the right tool here: it ends up grouping sidebar widget
     // text (e.g. your own profile card) in with real posts. Collect each
-    // post's own text block directly instead.
+    // post's own text block directly instead, once posts have actually
+    // loaded in (client-rendered, same as the profile pages above).
+    await page.waitForSelector('[role="article"], article', { timeout: 15000 }).catch(() => {});
     return collectArticleTexts(page, limit);
   }
 
