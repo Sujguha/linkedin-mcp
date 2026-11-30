@@ -44,16 +44,34 @@ export class BrowserSession {
       );
       const page = await context.newPage();
       await page.goto(`${LINKEDIN_BASE}/login`, { waitUntil: "domcontentloaded" });
-      logInfo("Waiting for sign-in to complete in the opened browser window...");
-      await page.waitForURL(
-        (url) => url.hostname.endsWith("linkedin.com") && !url.pathname.startsWith("/login"),
-        { timeout: 5 * 60 * 1000 },
+      logInfo(
+        "Waiting for sign-in to complete in the opened browser window (including any 2FA/verification step)...",
       );
+      await this.waitForAuthCookie(context, 5 * 60 * 1000);
       await context.storageState({ path: this.config.storageStatePath });
       return { loggedIn: true };
     } finally {
       await browser.close();
     }
+  }
+
+  /**
+   * Leaving the /login URL isn't enough: LinkedIn's 2FA/checkpoint pages
+   * also live outside /login, so a URL-only check declares success before
+   * verification actually finishes. `li_at` is the cookie LinkedIn itself
+   * only sets once an account is fully authenticated, so we poll for that
+   * instead — it naturally keeps waiting through any 2FA step.
+   */
+  private async waitForAuthCookie(context: BrowserContext, timeoutMs: number): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const cookies = await context.cookies(LINKEDIN_BASE);
+      if (cookies.some((c) => c.name === "li_at")) return;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    throw new Error(
+      "Timed out waiting for LinkedIn sign-in to complete (including any 2FA step).",
+    );
   }
 
   private async ensureContext(): Promise<BrowserContext> {
