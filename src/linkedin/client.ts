@@ -1,6 +1,11 @@
 import type { Page } from "patchright";
 import { extractSections, mergeSections, type PageSections } from "../dom/extract.js";
-import { serializeMainContent, collectLinks, collectArticleTexts } from "../browser/serialize.js";
+import {
+  serializeMainContent,
+  collectLinks,
+  collectArticleTexts,
+  FIND_SCROLLABLE_SCRIPT,
+} from "../browser/serialize.js";
 import { buildProfile, type ProfilePayload } from "./profile.js";
 import { dedupeLinks, isCompanyLink, isJobLink, isProfileLink, type LinkResult } from "./results.js";
 import {
@@ -66,25 +71,6 @@ async function waitForHeading(page: Page): Promise<void> {
     )
     .catch(() => {});
 }
-
-const FIND_SCROLLABLE_SCRIPT = `
-function __findScrollable() {
-  var best = document.scrollingElement || document.documentElement;
-  var bestDelta = best.scrollHeight - best.clientHeight;
-  var all = document.querySelectorAll("*");
-  for (var i = 0; i < all.length; i++) {
-    var el = all[i];
-    var cs = window.getComputedStyle(el);
-    if (cs.overflowY !== "auto" && cs.overflowY !== "scroll") continue;
-    var delta = el.scrollHeight - el.clientHeight;
-    if (delta > bestDelta) {
-      bestDelta = delta;
-      best = el;
-    }
-  }
-  return best;
-}
-`;
 
 async function scrollStep(page: Page, lastHeight: number): Promise<number> {
   const height = (await page

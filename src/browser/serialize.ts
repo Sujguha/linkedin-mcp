@@ -13,6 +13,32 @@ import type { DomNode } from "../dom/extract.js";
  * is run via `tsx` (dev) or the compiled `tsc` output (production).
  */
 
+/**
+ * Finds whichever element actually has scrollable overflow and the most
+ * room to scroll. Some LinkedIn layouts put the real scroll container on
+ * an inner element rather than window/document.body (whose own
+ * scrollHeight then never changes no matter how far "down" we scroll).
+ * Shared between here and linkedin/client.ts's scroll-and-read loop.
+ */
+export const FIND_SCROLLABLE_SCRIPT = `
+function __findScrollable() {
+  var best = document.scrollingElement || document.documentElement;
+  var bestDelta = best.scrollHeight - best.clientHeight;
+  var all = document.querySelectorAll("*");
+  for (var i = 0; i < all.length; i++) {
+    var el = all[i];
+    var cs = window.getComputedStyle(el);
+    if (cs.overflowY !== "auto" && cs.overflowY !== "scroll") continue;
+    var delta = el.scrollHeight - el.clientHeight;
+    if (delta > bestDelta) {
+      bestDelta = delta;
+      best = el;
+    }
+  }
+  return best;
+}
+`;
+
 const SERIALIZE_MAIN_CONTENT_SCRIPT = `
 (() => {
   function levelOf(el) {
@@ -84,14 +110,19 @@ export async function collectLinks(
  * each card's own text directly, instead of trying to group text under
  * headings (extractSections), which has no boundary to work with on a page
  * like this and ends up swallowing sidebar widgets. Tries `role="article"`
- * first (the standard ARIA pattern for a feed item), then falls back to
- * the direct children of a `role="feed"` container (ARIA's pattern for the
- * scrollable list itself, for sites that mark up the container but not
- * each card) in case the former finds nothing.
+ * first (the standard ARIA pattern for a feed item), then a `role="feed"`
+ * container's direct children (ARIA's pattern for the scrollable list
+ * itself, for sites that mark up the container but not each card), and
+ * finally falls back to the direct children of whichever element is the
+ * real scroll container — LinkedIn's feed, for one, carries none of those
+ * ARIA roles at all, but in a virtualized infinite-scroll list the scroll
+ * container's own direct children are almost always one wrapper per item
+ * regardless of semantic markup.
  */
 export async function collectArticleTexts(page: Page, limit: number): Promise<string[]> {
   const script = `
 (() => {
+  ${FIND_SCROLLABLE_SCRIPT}
   var nodes = Array.prototype.slice.call(document.querySelectorAll('[role="article"], article'));
   if (nodes.length === 0) {
     var feeds = Array.prototype.slice.call(document.querySelectorAll('[role="feed"]'));
@@ -99,11 +130,14 @@ export async function collectArticleTexts(page: Page, limit: number): Promise<st
       nodes = nodes.concat(Array.prototype.slice.call(feeds[f].children));
     }
   }
+  if (nodes.length === 0) {
+    nodes = Array.prototype.slice.call(__findScrollable().children);
+  }
   var seen = {};
   var out = [];
   for (var i = 0; i < nodes.length && out.length < ${Number(limit)}; i++) {
     var text = (nodes[i].innerText || "").trim();
-    if (!text || seen[text]) continue;
+    if (!text || text.length < 20 || seen[text]) continue;
     seen[text] = true;
     out.push(text);
   }
