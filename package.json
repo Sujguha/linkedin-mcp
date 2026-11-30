@@ -12,6 +12,7 @@
     "dev": "tsx src/index.ts",
     "login": "tsx src/index.ts --login",
     "try": "tsx scripts/try.ts",
+    "diagnose": "tsx scripts/diagnose.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "install-browser": "patchright install chromium"
