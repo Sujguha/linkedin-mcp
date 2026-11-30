@@ -39,6 +39,28 @@ describe("buildProfile", () => {
     expect(profile.skills).toBeNull();
   });
 
+  it("falls back to the first heading as the name when there is no lead text", () => {
+    // Some layouts render the person's name as the page's very first
+    // heading (e.g. an <h1>) rather than as plain text before any
+    // heading, leaving `lead` empty.
+    const profile = buildProfile(
+      page({
+        lead: [],
+        order: ["Jane Doe", "About"],
+        sections: {
+          "Jane Doe": ["Senior Engineer at Acme", "San Francisco, CA", "500+ connections"],
+          About: ["Builds things."],
+        },
+      }),
+      "https://www.linkedin.com/in/jane-doe/",
+    );
+
+    expect(profile.name).toBe("Jane Doe");
+    expect(profile.headline).toBe("Senior Engineer at Acme");
+    expect(profile.location).toBe("San Francisco, CA");
+    expect(profile.about).toEqual(["Builds things."]);
+  });
+
   it("leaves a field null when its section exists but is empty", () => {
     const profile = buildProfile(
       page({ lead: [], order: ["Skills"], sections: { Skills: [] } }),

@@ -67,9 +67,25 @@ async function waitForHeading(page: Page): Promise<void> {
     .catch(() => {});
 }
 
+/**
+ * Several LinkedIn sections (and the feed) are mounted lazily as the page
+ * is scrolled, not on initial load — nothing below the fold exists in the
+ * DOM yet otherwise. Scroll down a few screens, pausing for content to
+ * mount each time, then back to the top so section order stays sane.
+ */
+async function nudgeScroll(page: Page, steps = 4, pauseMs = 700): Promise<void> {
+  for (let i = 0; i < steps; i++) {
+    await page.evaluate("window.scrollBy(0, window.innerHeight * 0.9)").catch(() => {});
+    await page.waitForTimeout(pauseMs);
+  }
+  await page.evaluate("window.scrollTo(0, 0)").catch(() => {});
+  await page.waitForTimeout(300);
+}
+
 async function loadPage(page: Page, url: string) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await waitForHeading(page);
+  await nudgeScroll(page);
   const dom = await serializeStable(page);
   return extractSections(dom);
 }
@@ -88,6 +104,7 @@ export class LinkedInClient {
       .catch(() => {});
     await page.waitForLoadState("domcontentloaded").catch(() => {});
     await waitForHeading(page);
+    await nudgeScroll(page);
     const dom = await serializeStable(page);
     const finalUrl = page.url();
     return buildProfile(extractSections(dom), finalUrl);
@@ -157,8 +174,10 @@ export class LinkedInClient {
     // pages) isn't the right tool here: it ends up grouping sidebar widget
     // text (e.g. your own profile card) in with real posts. Collect each
     // post's own text block directly instead, once posts have actually
-    // loaded in (client-rendered, same as the profile pages above).
+    // mounted — the feed only renders cards as they scroll near the
+    // viewport, so nothing may exist in the DOM at all until we scroll.
     await page.waitForSelector('[role="article"], article', { timeout: 15000 }).catch(() => {});
+    await nudgeScroll(page);
     return collectArticleTexts(page, limit);
   }
 

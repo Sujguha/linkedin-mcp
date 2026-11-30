@@ -26,10 +26,27 @@ const SECTION_MATCHERS: Record<
  * Builds a structured profile from the generic section extraction.
  * `lead` is expected to hold, in order, the name, then the headline, then
  * (optionally) the location — mirroring how a profile's top card reads
- * visually, top to bottom.
+ * visually, top to bottom. On some layouts the name itself is the page's
+ * first heading (e.g. an <h1>) rather than plain text before any heading,
+ * which leaves `lead` empty; fall back to treating the first heading as
+ * the name and the start of its own section as headline/location.
  */
 export function buildProfile(page: PageSections, url: string): ProfilePayload {
-  const [name = null, headline = null, location = null] = page.lead;
+  let name: string | null;
+  let headline: string | null;
+  let location: string | null;
+
+  if (page.lead.length > 0) {
+    [name = null, headline = null, location = null] = page.lead;
+  } else if (page.order.length > 0) {
+    const [firstHeading] = page.order;
+    name = firstHeading;
+    [headline = null, location = null] = page.sections[firstHeading] ?? [];
+  } else {
+    name = null;
+    headline = null;
+    location = null;
+  }
 
   const result: ProfilePayload = {
     name,
